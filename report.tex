@@ -1,0 +1,355 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{texgyretermes-regular.otf}[BoldFont=texgyretermes-bold.otf,ItalicFont=texgyretermes-italic.otf,BoldItalicFont=texgyretermes-bolditalic.otf]
+\setsansfont{texgyreheros-regular.otf}[BoldFont=texgyreheros-bold.otf,ItalicFont=texgyreheros-italic.otf,BoldItalicFont=texgyreheros-bolditalic.otf]
+\usepackage{amsmath,amssymb,booktabs,graphicx,caption,fancyhdr,titlesec}
+\usepackage[colorlinks=true,urlcolor=blue,citecolor=blue,linkcolor=black]{hyperref}
+\linespread{1.0}
+\setlength{\parindent}{1.3em}
+\setlength{\parskip}{3pt}
+\setlength{\abovedisplayskip}{6pt}
+\setlength{\belowdisplayskip}{6pt}
+\captionsetup{font=small,skip=4pt,hypcap=false}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{9pt}{4pt}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Monte Carlo versus Quasi-Monte Carlo Integration}
+\fancyhead[R]{\small Scientific Computing Project}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{14pt}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\RMSE}{\operatorname{RMSE}}
+\newcommand{\fig}[3]{\begin{center}\includegraphics[width=#2\linewidth]{../figures/#1.pdf}\captionof{figure}{#3}\end{center}}
+\begin{document}
+\begin{center}
+{\LARGE\bfseries Monte Carlo versus Quasi-Monte Carlo Integration}\\[5pt]
+{\large Effects of Dimension, Smoothness, and Randomization}
+\end{center}
+\noindent\textbf{Abstract.}
+This study compares Monte Carlo, Halton, and Sobol integration at equal numbers of function
+evaluations. Two smooth product functions and a half-space indicator with known integrals
+are tested in dimensions $2$, $10$, and $50$, using $N=2^6,\ldots,2^{15}$ points and
+20 independent repetitions of each randomized method. For the 50-dimensional function with
+decaying coordinate weights, randomized Sobol achieves an RMSE of $2.86\times10^{-8}$,
+compared with $1.70\times10^{-3}$ for Monte Carlo. With equal coordinate weights, its
+advantage falls to approximately 64-fold, and discontinuities reduce the improvement further.
+Exact variance decompositions relate these differences to coordinate importance and interaction
+order. Additional experiments examine boundary location and computational cost.
+
+\section{Research question and literature}
+Multidimensional integration arises in probability calculations, uncertainty propagation, and
+stochastic models. Tensor grids become expensive as the dimension increases. Monte Carlo (MC)
+avoids constructing a grid, but its root mean squared error decreases only as the inverse square
+root of the sample size. This project asks how much low-discrepancy sampling improves accuracy,
+how dimension and smoothness affect that improvement, and how randomization supports error
+assessment.
+
+Caflisch's review~\cite{caflisch} provides the main theoretical starting point. Section~2 develops MC
+integration through the laws of large numbers and the central limit theorem; Sections~5 and~6
+introduce low-discrepancy sequences and QMC integration. A useful distinction is the quantity
+controlling each error analysis: MC uses the variance of function values, whereas the QMC bound
+combines function variation with point-set discrepancy. More uniform sampling can therefore improve
+integration, while the integrand assumptions and dimension-dependent factors remain essential.
+The present experiments turn this distinction into controlled comparisons by varying coordinate
+weights and boundary smoothness while retaining analytic integral values.
+
+The broader literature explains why nominal dimension alone can be misleading. Dick, Kuo, and
+Sloan~\cite{dks}, especially Sections~4 and~6, discuss weighted function spaces, dimension dependence,
+and digital nets. Weights express the importance of variables and their combinations.
+Owen~\cite{owen} analyzes the variance of scrambled-net quadrature, combining structured coverage
+with replication-based error assessment. This project implements Halton directly, uses an established
+Sobol generator, and computes exact variance decompositions for the chosen product functions.
+The contribution is an implementation and numerical comparison, with an explicit analysis of
+effective dimension and an additional boundary-shift experiment.
+
+\section{Integral estimator and Monte Carlo error}
+For an integrable function $f:[0,1]^d\to\mathbb R$, all methods use the equal-weight estimator
+\begin{equation}
+ I=\int_{[0,1]^d}f(\boldsymbol x)\,d\boldsymbol x,\qquad
+ \widehat I_N=\frac1N\sum_{i=1}^N f(\boldsymbol x_i).
+ \label{eq:est}
+\end{equation}
+MC draws the $\boldsymbol x_i$ independently and uniformly from the unit cube.
+If $f\in L^2$ and $\sigma^2=\int(f-I)^2$, independence gives
+\begin{equation}
+ \E\widehat I_N=I,\qquad
+ \Var(\widehat I_N)=\frac{\sigma^2}{N},\qquad
+ \sqrt{\E(\widehat I_N-I)^2}=\frac{\sigma}{\sqrt N}.
+ \label{eq:mc}
+\end{equation}
+The exponent $-1/2$ is independent of dimension, although $\sigma$ can change with $d$.
+Reducing the error tenfold consequently requires approximately 100 times as many evaluations.
+
+\newpage
+\section{Low-discrepancy methods and experimental design}
+The star discrepancy $D_N^*$ measures the largest difference between the fraction of sample
+points in an anchored box $[0,\boldsymbol t)$ and that box's volume. For functions of finite
+Hardy--Krause variation, the Koksma--Hlawka inequality states
+\begin{equation}
+ |\widehat I_N-I|\leq V_{\rm HK}(f)D_N^*.
+ \label{eq:kh}
+\end{equation}
+At fixed dimension, classical low-discrepancy sequences attain bounds of order
+$N^{-1}(\log N)^d$. Constants, logarithmic factors, and function variation affect practical
+accuracy. The smooth polynomials below satisfy the variation assumption; the discontinuous
+examples are evaluated empirically.
+
+Writing $n=\sum_{k\geq0}a_kb^k$, the radical inverse in base $b$ is
+\begin{equation}
+ \phi_b(n)=\sum_{k\geq0}a_kb^{-k-1}.
+\end{equation}
+For example, $\phi_2(1)=1/2$, $\phi_2(2)=1/4$, and $\phi_2(3)=3/4$.
+Halton uses $\phi_{p_j}(n)$ in coordinate $j$, where $p_j$ is the $j$th prime.
+Prime generation, radical inversion, multidimensional Halton sampling, and integration are
+implemented directly. Sobol uses binary direction numbers and is generated with SciPy~1.15.3
+using complete $2^m$ point sets, including the initial point~\cite{scipy}.
+RHalton denotes SciPy's scrambled Halton method; RSobol uses linear matrix scrambling
+plus a digital shift, with 52 bits. No points are skipped or post-processed.
+
+Appropriate randomizations preserve structured coverage and give each point a uniform
+marginal distribution, supporting unbiased integration estimates and independent replications.
+The implementation uses a finite binary grid and floating-point arithmetic.
+Owen's results concern specified scrambling schemes and integrand classes~\cite{owen};
+the convergence exponents below are measured for the implementation used here.
+
+\noindent\textbf{Test functions.}
+Define
+\begin{equation}
+ F_a(\boldsymbol x)=\prod_{j=1}^d[1+a_j(x_j-\tfrac12)],\qquad
+ f_d=F_{(j^{-2})},\qquad g_d=F_{(d^{-1/2})}.
+ \label{eq:functions}
+\end{equation}
+These are labeled \emph{decay} and \emph{equal}, respectively.
+Each factor integrates to one, so $I_f=I_g=1$.
+Independence also gives
+$\sigma_a^2=\prod_j(1+a_j^2/12)-1$.
+The third function is
+$h_d=\mathbf1\{\sum_j(x_j-\tfrac12)>0\}$, labeled \emph{step}.
+Central symmetry gives $I_h=1/2$ and $\sigma_h^2=1/4$.
+A two-dimensional extension,
+$h_{\rm shift}=\mathbf1\{x_1+x_2>0.8\}$,
+has integral $1-0.8^2/2=0.68$.
+
+\noindent\textbf{Common settings.}
+Use $d=2,10,50$ and $N=2^m$, $m=6,\ldots,15$.
+MC, RHalton, and RSobol each have $R=20$ independent replications; deterministic Halton
+and Sobol are each evaluated once.
+Seeds are derived separately by dimension, method, and replication from master seed 20261117.
+Each replication generates the largest point set and uses its complete dyadic prefixes.
+Errors at different $N$ are therefore correlated. Functions share the same point set.
+Every individual estimate costs $N$ function evaluations.
+
+\fig{points}{0.82}{Two-dimensional point sets with $N=256$. Coverage differences motivate, but do not replace, the integration-error comparisons.}
+
+\newpage
+\section{Smooth functions: accuracy and observed convergence}
+For each randomized method, the empirical error is
+\begin{equation}
+ \widehat{\RMSE}(N)=
+ \left[\frac1{20}\sum_{r=1}^{20}(\widehat I_N^{(r)}-I)^2\right]^{1/2}.
+ \label{eq:rmse}
+\end{equation}
+Shaded regions show 95\% percentile bootstrap intervals obtained by resampling the
+20 independent estimates 2000 times. They describe uncertainty in the estimated RMSE.
+The dotted black line is the analytic MC error $\sigma_a/\sqrt N$; the dashed gray
+line indicates $N^{-1}$ decay.
+
+\fig{smooth}{0.97}{RMSE for smooth product functions. Top: decaying weights $f_d$; bottom: equal weights $g_d$. Each panel compares methods at the same dimension and evaluation budget.}
+
+Both randomized QMC methods substantially reduce the errors in Figure~2.
+At $d=50$ and $N=32768$, the RMSE values for MC, RHalton, and RSobol are
+$1.70\times10^{-3}$, $1.00\times10^{-5}$, and $2.86\times10^{-8}$ for $f_d$.
+For $g_d$, they are $1.72\times10^{-3}$, $7.27\times10^{-5}$, and $2.67\times10^{-5}$.
+The MC-to-RSobol error ratios are approximately 59452 and 64.
+The two functions have similar variances, so this contrast reflects how coordinate
+structure interacts with the sampling rule.
+
+Fitting $\log_2\widehat{\RMSE}=c-\alpha\log_2 N$ over
+$N=2^{10},\ldots,2^{15}$ gives
+$(\alpha_{\rm MC},\alpha_{\rm RH},\alpha_{\rm RS})=(0.42,1.02,1.52)$ for
+50-dimensional $f_d$ and $(0.48,0.93,0.73)$ for $g_d$.
+These are descriptive slopes over six correlated sample sizes.
+Across all 100 MC settings, empirical RMSE divided by the analytic value ranges
+from $0.499$ to $1.434$, with median $1.005$, consistent with replication variability.
+
+The two-dimensional polynomials are particularly favorable to digital nets:
+they contain only a constant, linear terms, and one bilinear term.
+Algebraic cancellation can produce rapid error decreases and eventual floating-point
+roundoff. The analysis omits a fitted exponent whenever any error in the fitting interval
+is below $10^{-12}$. Such exceptional accuracy is specific to these functions and point sets.
+
+\newpage
+\section{Effective dimension and deterministic integration}
+Expanding $F_a$ in Equation~\eqref{eq:functions} gives orthogonal terms indexed by coordinate
+subsets $u$. Each nonempty subset contributes variance
+$\sigma_u^2=\prod_{j\in u}(a_j^2/12)$.
+The fraction explained by the first $k$ coordinates is therefore
+\begin{equation}
+ T(k)=\frac{\prod_{j=1}^{k}(1+a_j^2/12)-1}
+ {\prod_{j=1}^{d}(1+a_j^2/12)-1}.
+ \label{eq:trunc}
+\end{equation}
+The 99\% truncation dimension is the smallest $k$ with $T(k)\geq0.99$.
+The 99\% superposition dimension is the smallest interaction order $s$ for which
+subsets with $|u|\leq s$ explain at least 99\% of the variance.
+It is computed from the coefficients of $\prod_j(1+z\,a_j^2/12)$.
+
+\begin{center}
+\captionof{table}{Exact variance and 99\% effective dimensions in the original coordinate order.}
+\small
+\begin{tabular}{ccrrr}
+\toprule Function & $d$ & Variance $\sigma^2$ & Truncation & Superposition\\ \midrule
+$f_d$ & 2 & 0.08898 & 2 & 1\\
+$f_d$ & 10 & 0.09075 & 3 & 1\\
+$f_d$ & 50 & 0.09078 & 3 & 1\\
+$g_d$ & 2 & 0.08507 & 2 & 2\\
+$g_d$ & 10 & 0.08653 & 10 & 2\\
+$g_d$ & 50 & 0.08683 & 50 & 2\\ \bottomrule
+\end{tabular}
+\end{center}
+
+For 50-dimensional $f_d$, the first three coordinates explain at least 99\% of the variance.
+For $g_d$, importance is distributed across all 50 coordinates, although its superposition
+dimension is still only two. Thus the comparison changes the concentration of coordinate
+importance while both functions retain weak high-order interactions. This helps explain
+why QMC remains beneficial even for the equal-weight case.
+
+Together, Figure~2 and Table~1 show that raising nominal dimension from 10 to 50 increases
+the RSobol error substantially for $g_d$, while $f_d$ retains very small errors.
+Some curves also exhibit irregular decreases. Direction numbers, the particular scramble,
+and finite replication affect these details; effective dimension alone does not predict
+the entire error curve.
+
+\fig{deterministic}{0.98}{Absolute errors of deterministic Halton and Sobol in dimension 50. Each setting is computed once; these errors have a different statistical interpretation from randomized RMSE.}
+
+The unrandomized Halton rule is less accurate on the equal-weight function, consistent with
+the effect of correlated high-dimensional projections. Sobol is more accurate at some budgets,
+but deterministic error need not decrease monotonically.
+Repeating a fixed point set supplies no new random error information.
+Randomization additionally makes independent error assessment possible.
+
+\noindent\textbf{Replication budget.}
+The 20 repetitions evaluate the performance of an individual $N$-point estimator.
+Averaging their estimates would cost $20N$ evaluations.
+Its standard error must be calculated from independent replicate estimates;
+function values within one QMC point set are dependent.
+
+\newpage
+\section{Discontinuous boundaries and computational cost}
+\fig{step}{0.97}{RMSE for the half-space indicator $h_d$. The analytic MC error is retained in every panel; shaded regions describe uncertainty from 20 replications.}
+
+For $h_2$, RSobol attains an RMSE of $1.41\times10^{-4}$ at $N=32768$,
+approximately 17.7 times smaller than MC.
+In dimension 50, the MC-to-RHalton and MC-to-RSobol error ratios decrease to 2.75 and 1.77.
+The observed exponents for MC, RHalton, and RSobol are $0.48$, $0.59$, and $0.45$.
+The improvements here mainly concern the error constant, with rates closer to the
+MC square-root law.
+
+The discontinuous boundary changes the integrand structure that made the smooth products
+easy to integrate. For these examples, Figure~4 shows a smaller QMC advantage at high
+dimension. Both randomized QMC methods still improve accuracy, and their uncertainty
+intervals overlap at some budgets. The experiments therefore support comparisons for
+the tested functions without establishing a universal ranking.
+
+\begin{center}
+\begin{minipage}{0.49\linewidth}
+\includegraphics[width=\linewidth]{../figures/shift.pdf}
+\captionof{figure}{Shifted two-dimensional boundary with exact integral $0.68$.}
+\end{minipage}\hfill
+\begin{minipage}{0.49\linewidth}
+\includegraphics[width=\linewidth]{../figures/timing.pdf}
+\captionof{figure}{Error versus measured time for $f_{50}$ at $N=1024,4096,32768$.}
+\end{minipage}
+\end{center}
+
+Figure~5 tests sensitivity to the central symmetry of the original indicator.
+At the largest budget, RHalton and RSobol have errors of $1.78\times10^{-4}$ and
+$3.31\times10^{-4}$, compared with $2.83\times10^{-3}$ for MC.
+The improvement persists, but the numerical ordering of the randomized QMC methods reverses.
+Boundary location and geometry therefore deserve attention alongside smoothness.
+
+Timing is measured separately using five trials per method, function, and budget,
+with the method order randomized. Each measurement includes engine construction, point
+generation, and one integrand evaluation. Figure~6 shows that the accuracy improvement
+for $f_{50}$ can offset point-generation overhead.
+At $N=32768$, median times are approximately $0.025$, $0.285$, and $0.040$ seconds
+for MC, RHalton, and RSobol, respectively.
+Sobol initialization is more noticeable at small budgets.
+These timings concern one machine and three budgets; connecting lines are visual guides
+and do not establish an exact ranking at a fixed runtime.
+
+\newpage
+\section{Discussion, conclusions, and reproducibility}
+Three findings emerge from the experiments. First, randomized low-discrepancy sequences
+greatly improve accuracy for the smooth product functions, particularly Sobol with decaying
+weights. Second, dimension dependence is closely related to function structure.
+With variances maintained near $0.09$, concentrating importance in a few coordinates gives
+much smaller errors than distributing it across 50 coordinates.
+Third, oblique discontinuities move the high-dimensional convergence curves closer to
+the MC rate. Randomized QMC retains an advantage, but method rankings can change
+when the boundary is shifted.
+
+These observations connect the experiments to the literature.
+The interaction between variation and uniform coverage emphasized by Caflisch~\cite{caflisch}
+is reflected in the different smooth and discontinuous results.
+The weighted-space perspective of Dick, Kuo, and Sloan~\cite{dks} motivates examining
+coordinate contributions; Equation~\eqref{eq:trunc} and the subset variances quantify those
+contributions exactly for this study.
+Scrambling combines structured sampling with independent replicate estimates, allowing
+RMSE and uncertainty to be reported.
+
+\noindent\textbf{Limitations.}
+Both smooth families are product polynomials with weak high-order interactions.
+The near-roundoff errors of two-dimensional Sobol are especially dependent on this favorable
+structure. The experiments do not cover sharp peaks, strong oscillations, singularities,
+or functions dominated by high-order interactions. They also do not investigate coordinate
+reordering, integrand-specific direction numbers, or financial path simulation.
+Twenty randomizations give limited information about unusually large errors, and bootstrap
+intervals may inadequately describe rare replications. Fitted exponents describe only
+$1024$--$32768$ points. Timings for inexpensive integrands on one server do not directly
+predict efficiency for expensive models.
+
+\noindent\textbf{Implementation and verification.}
+The project implements radical inversion, Halton sampling, integration, replication,
+statistical analysis, and plotting. Sobol and scrambled Halton are supplied by SciPy.
+All 23 independent tests pass, covering known sequence values, agreement with SciPy,
+Gauss--Legendre checks of integrals and variances, boundary values, seed reproducibility,
+digital-net stratification, and effective dimensions.
+The data contain 6200 integral estimates, 186 point-set seed records, 90 timing records,
+and 500 summarized combinations of function, dimension, method, and budget.
+All six figures are exported as PDF and SVG vectors; the report embeds the PDFs.
+
+\noindent\textbf{Computational environment.}
+Experiments use Linux x86\_64, an Intel Xeon E5-2699 v3 processor, 16 logical processors,
+Python~3.10.12, NumPy~1.26.4, SciPy~1.15.3, and Matplotlib~3.9.4.
+Both \texttt{OPENBLAS\_NUM\_THREADS} and \texttt{OMP\_NUM\_THREADS} are set to one.
+\texttt{RUNME.md} gives installation, testing, recomputation, and XeLaTeX commands.
+\texttt{data/metadata.json} records versions, seeds, and settings;
+\texttt{estimates.csv} permits independent recalculation of the error summaries.
+A complete rerun in a separate environment reproduced the integral estimates, seed records,
+and effective-dimension results exactly.
+
+\begin{thebibliography}{9}
+\small\setlength{\itemsep}{1pt}\raggedright
+\bibitem{caflisch}
+R. E. Caflisch. Monte Carlo and quasi-Monte Carlo methods.
+\emph{Acta Numerica}, 7:1--49, 1998.
+\href{https://doi.org/10.1017/S0962492900002804}{doi:10.1017/S0962492900002804}.
+\bibitem{dks}
+J. Dick, F. Y. Kuo, I. H. Sloan.
+High-dimensional integration: The quasi-Monte Carlo way.
+\emph{Acta Numerica}, 22:133--288, 2013.
+\href{https://doi.org/10.1017/S0962492913000044}{doi:10.1017/S0962492913000044}.
+\bibitem{owen}
+A. B. Owen. Monte Carlo variance of scrambled net quadrature.
+\emph{SIAM Journal on Numerical Analysis}, 34(5):1884--1910, 1997.
+\href{https://doi.org/10.1137/S0036142994277468}{doi:10.1137/S0036142994277468}.
+\bibitem{scipy}
+SciPy community. \emph{SciPy 1.15.3 documentation:
+scipy.stats.qmc.Sobol; scipy.stats.qmc.Halton}.
+\url{https://docs.scipy.org/doc/scipy-1.15.3/reference/stats.qmc.html}.
+Accessed November 17, 2026.
+\end{thebibliography}
+\end{document}

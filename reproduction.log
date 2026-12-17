@@ -1,0 +1,50 @@
+Completed d=2, method=MC
+Completed d=2, method=RHalton
+Completed d=2, method=RSobol
+Completed d=2, method=Halton
+Completed d=2, method=Sobol
+Completed d=10, method=MC
+Completed d=10, method=RHalton
+Completed d=10, method=RSobol
+Completed d=10, method=Halton
+Completed d=10, method=Sobol
+Completed d=50, method=MC
+Completed d=50, method=RHalton
+Completed d=50, method=RSobol
+Completed d=50, method=Halton
+Completed d=50, method=Sobol
+{
+  "master_seed": 20261117,
+  "replicates": 20,
+  "dimensions": [
+    2,
+    10,
+    50
+  ],
+  "m_values": [
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "python": "3.10.12",
+  "numpy": "1.26.4",
+  "scipy": "1.15.3",
+  "matplotlib": "3.9.4",
+  "platform": "Linux-5.15.0-198-generic-x86_64-with-glibc2.35",
+  "cpu": "x86_64",
+  "logical_cpus": 16,
+  "wall_seconds": 16.4541039429605,
+  "sobol_bits": 52,
+  "sobol_scramble": "LMS+digital shift",
+  "float_dtype": "float64",
+  "prefix_reuse": true,
+  "timing_trials": 5,
+  "timing_includes": "engine construction + point generation + one integrand"
+}
